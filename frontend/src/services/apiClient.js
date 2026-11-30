@@ -74,6 +74,23 @@ export function isAdmin(user) {
   return getUserRoles(user).includes('ADMIN');
 }
 
+// Decode the JWT expiry (ms). Returns 0 if the token can't be read.
+function decodeExp(token) {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).exp * 1000;
+  } catch {
+    return 0;
+  }
+}
+
+// Backends don't always signal an expired token with an HTTP 401.
+function isUnauthorized(res, json) {
+  if (res.status === 401) return true;
+  if (json?.statusCode === 401) return true;
+  return res.status === 403 && /expired|invalid\s+token|jwt|unauthori[sz]ed/i.test(json?.message || '');
+}
+
 let refreshPromise = null;
 
 async function refreshAccessToken() {
@@ -92,7 +109,7 @@ async function refreshAccessToken() {
         }
         const { accessToken, user } = json.data;
         tokenStorage.setAccessToken(accessToken);
-        if (user) tokenStorage.setSession({ user });
+        if (user) tokenStorage.setSession({ user: { ...tokenStorage.getUser(), ...user } });
         return accessToken;
       })
       .finally(() => {
@@ -176,6 +193,20 @@ async function request(path, { method = 'GET', body, auth = true, token, headers
     throw new ApiError(CONFIG_ERROR, 0, 'MISSING_API_BASE_URL');
   }
 
+  // Refresh shortly before expiry so most requests never see a 401.
+  if (auth && !token && !_retried) {
+    const at = tokenStorage.getAccessToken();
+    if (at && tokenStorage.getRefreshToken() && decodeExp(at) - Date.now() < 30000) {
+      try {
+        console.debug('[apiClient] access token expiring, refreshing proactively');
+        await refreshAccessToken();
+      } catch {
+        endSession();
+        throw new ApiError('Session expired. Please log in again.', 401);
+      }
+    }
+  }
+
   const finalHeaders = { ...headers };
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
 
@@ -195,7 +226,10 @@ async function request(path, { method = 'GET', body, auth = true, token, headers
   // refresh when we have a refresh token; otherwise bounce to /login. Without
   // the else-branch a missing refresh token left the 401 to propagate into the
   // pages' catch blocks, which rendered every screen permanently blank.
-  if (res.status === 401 && auth && !token && !_retried) {
+  if (auth && !token && res.status !== 200) {
+    console.debug('[apiClient] non-200 response', path, res.status, json?.statusCode, json?.message);
+  }
+  if (isUnauthorized(res, json) && auth && !token && !_retried) {
     if (tokenStorage.getRefreshToken()) {
       try {
         await refreshAccessToken();

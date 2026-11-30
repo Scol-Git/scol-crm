@@ -22,6 +22,18 @@ import {
 } from '../../services/mappers';
 import { colors } from '../../theme';
 
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+// "January 2027" -> { month: 1, year: 2027, label: 'January 2027', value: '1-2027' } | null
+const parseIntakeString = (str) => {
+  const [name, yr] = String(str).trim().split(/\s+/);
+  const month = MONTH_KEYS.indexOf((name || '').slice(0, 3).toLowerCase()) + 1;
+  const year = Number(yr);
+  if (!month || !Number.isInteger(year)) return null;
+  const label = MONTHS.find((m) => m.value === month)?.label ?? name;
+  return { month, year, label: `${label} ${year}`, value: `${month}-${year}` };
+};
+
 const Applications = () => {
   const navigate = useNavigate();
   const [applications, setApplications] = useState([]);
@@ -180,75 +192,40 @@ const Applications = () => {
     setCourseResults([]);
     setCourseQuery(`${course.name} — ${course.university?.name ?? 'Unknown university'}`);
     setCourseLoading(true);
+    setCourseIntakes([]);
+    setIntakeMonth('');
+    setIntakeYear('');
     try {
-      // SCOL-CRM-001 & SCOL-CRM-021:
       // The search endpoint returns courseIntake.id as `courseId`.
-      // Calling getById resolves the real uniCourseId and all available upcoming intakes.
+      // getById resolves the real uniCourseId and the available intakes.
       const details = await courseService.getById(course.id);
-      const realCourseId = details?.course?.courseId || course.id;
-      const rawIntakes = details?.course?.upcomingIntakes || details?.course?.intakes || [];
-      const stringIntakes = Array.isArray(details?.course?.intakeDates?.intakes) ? details.course.intakeDates.intakes : [];
+      console.log('[New Application] course details:', details); // TEMP: remove after verifying
 
-      let availableIntakes = [];
-      if (Array.isArray(rawIntakes) && rawIntakes.length > 0) {
-        availableIntakes = rawIntakes.map(item => ({
-          month: item.intakeMonth,
-          year: item.intakeYear,
-          label: `${MONTHS.find(m => m.value === item.intakeMonth)?.label || item.intakeMonth} ${item.intakeYear}`,
-          value: `${item.intakeMonth}-${item.intakeYear}`,
-        }));
-      } else if (stringIntakes.length > 0) {
-        availableIntakes = stringIntakes.map((str) => {
-          const parts = String(str).trim().split(/\s+/);
-          const monthName = parts[0];
-          const yearNum = Number(parts[1]) || new Date().getFullYear();
-          const matchedMonth = MONTHS.find(m => m.label.toLowerCase() === monthName?.toLowerCase() || String(m.value) === monthName);
-          const monthNum = matchedMonth ? matchedMonth.value : 12;
-          return {
-            month: monthNum,
-            year: yearNum,
-            label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-            value: `${monthNum}-${yearNum}`,
-          };
-        });
-      } else if (course.intake) {
-        const monthNum = typeof course.intake.name === 'string'
-          ? (MONTHS.find(m => m.label.toLowerCase() === course.intake.name.toLowerCase())?.value || 12)
-          : (course.intake.intakeMonth || 12);
-        const yearNum = course.intake.year || course.intake.intakeYear || new Date().getFullYear();
-        availableIntakes = [{
-          month: monthNum,
-          year: yearNum,
-          label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-          value: `${monthNum}-${yearNum}`,
-        }];
-      }
+      // Accept both the raw API shape (courseDetails) and a mapped shape (course).
+      const c = details?.courseDetails ?? details?.course ?? details ?? {};
+      const realCourseId = c.courseId || course.id;
+
+      const structured = c.upcomingIntakes || c.intakes || [];
+      const strings = c.intakeDates?.intakes ?? [];
+
+      const availableIntakes = Array.isArray(structured) && structured.length > 0
+        ? structured.map((i) => ({
+          month: i.intakeMonth,
+          year: i.intakeYear,
+          label: `${MONTHS.find((m) => m.value === i.intakeMonth)?.label ?? i.intakeMonth} ${i.intakeYear}`,
+          value: `${i.intakeMonth}-${i.intakeYear}`,
+        }))
+        : strings.map(parseIntakeString).filter(Boolean);
 
       setCourseIntakes(availableIntakes);
       if (availableIntakes.length > 0) {
         setIntakeMonth(String(availableIntakes[0].month));
         setIntakeYear(String(availableIntakes[0].year));
       }
-      setSelectedCourse({
-        ...course,
-        realCourseId,
-      });
+      setSelectedCourse({ ...course, realCourseId });
     } catch (err) {
       console.error('Failed to load course details for application:', err);
-      if (course.intake) {
-        const monthNum = typeof course.intake.name === 'string'
-          ? (MONTHS.find(m => m.label.toLowerCase() === course.intake.name.toLowerCase())?.value || 12)
-          : (course.intake.intakeMonth || 12);
-        const yearNum = course.intake.year || course.intake.intakeYear || new Date().getFullYear();
-        setCourseIntakes([{
-          month: monthNum,
-          year: yearNum,
-          label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-          value: `${monthNum}-${yearNum}`,
-        }]);
-        setIntakeMonth(String(monthNum));
-        setIntakeYear(String(yearNum));
-      }
+      // No intake guessing: the form falls back to the manual month/year inputs.
     } finally {
       setCourseLoading(false);
     }
