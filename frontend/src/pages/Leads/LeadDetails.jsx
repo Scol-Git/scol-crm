@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Edit2, Mail, Phone, MapPin, Calendar, GraduationCap, FileText, Plus } from 'lucide-react';
-import { Card, Button, Badge, Modal, Input, Select, Alert } from '../../components';
+import { Card, Button, Badge, Modal, Input, Select, Alert, EligibleCourseList } from '../../components';
+import useEligibleCourses from '../../hooks/useEligibleCourses';
 import { leadService, applicationService, courseService, MONTHS } from '../../services';
 import {
   LEAD_STATUS,
@@ -42,8 +43,8 @@ const LeadDetails = () => {
   // New Application modal - POST /crm/leads/{leadId}/applications.
   const [showNewAppModal, setShowNewAppModal] = useState(false);
   const [courseQuery, setCourseQuery] = useState('');
-  const [courseResults, setCourseResults] = useState([]);
-  const [courseSearching, setCourseSearching] = useState(false);
+  // True while the picked course's intakes load (GET /crm/courses/{id}).
+  const [courseLoading, setCourseLoading] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [courseIntakes, setCourseIntakes] = useState([]);
   const [selectedIntakeKey, setSelectedIntakeKey] = useState('');
@@ -193,26 +194,17 @@ const LeadDetails = () => {
   };
 
   // --- New Application -------------------------------------------------------
-  useEffect(() => {
-    if (!showNewAppModal || !courseQuery.trim() || selectedCourse) { setCourseResults([]); return undefined; }
-    const timer = setTimeout(async () => {
-      setCourseSearching(true);
-      try {
-        const { courses } = await courseService.search({ searchText: courseQuery });
-        setCourseResults(courses);
-      } catch (err) {
-        console.error('Failed to search courses:', err);
-        setCourseResults([]);
-      } finally {
-        setCourseSearching(false);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [courseQuery, showNewAppModal, selectedCourse]);
+  // Only courses this lead is eligible for; loads as soon as the modal opens
+  // (blank search = browse all eligible courses).
+  const eligibleCourses = useEligibleCourses({
+    leadId: id,
+    query: courseQuery,
+    enabled: showNewAppModal && !selectedCourse,
+  });
 
   const resetNewAppForm = () => {
     setCourseQuery('');
-    setCourseResults([]);
+    setCourseLoading(false);
     setSelectedCourse(null);
     setCourseIntakes([]);
     setSelectedIntakeKey('');
@@ -223,9 +215,8 @@ const LeadDetails = () => {
 
   const selectCourseForApplication = async (course) => {
     setSelectedCourse(course);
-    setCourseResults([]);
     setCourseQuery(`${course.name} — ${course.university?.name ?? 'Unknown university'}`);
-    setCourseSearching(true);
+    setCourseLoading(true);
     try {
       // SCOL-CRM-001 & SCOL-CRM-021:
       // Search endpoint returns intake.id as courseId.
@@ -283,7 +274,7 @@ const LeadDetails = () => {
     } catch (e) {
       console.warn('Failed to load course details for intakes:', e);
     } finally {
-      setCourseSearching(false);
+      setCourseLoading(false);
     }
   };
 
@@ -1032,36 +1023,27 @@ const LeadDetails = () => {
 
         <Input
           label="Course"
-          placeholder="Search by course or university name..."
+          placeholder="Filter eligible courses by course or university name..."
           value={courseQuery}
-          onChange={(e) => { setCourseQuery(e.target.value); setSelectedCourse(null); }}
+          onChange={(e) => {
+            setCourseQuery(e.target.value);
+            setSelectedCourse(null); setCourseIntakes([]); setSelectedIntakeKey('');
+            setIntakeMonth(''); setIntakeYear('');
+          }}
         />
 
-        {courseSearching && (
-          <div style={{ fontSize: '13px', color: colors.textSecondary, marginTop: '-8px', marginBottom: '12px' }}>
-            Searching...
-          </div>
-        )}
-
-        {courseResults.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-            {courseResults.map((course) => (
-              <button
-                key={course.id}
-                type="button"
-                onClick={() => selectCourseForApplication(course)}
-                style={{
-                  display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
-                  width: '100%', padding: '10px 14px', backgroundColor: colors.appBg,
-                  border: `1px solid ${colors.borderLight}`, borderRadius: '8px',
-                  cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
-                }}
-              >
-                <span style={{ fontWeight: '500', color: colors.textPrimary, fontSize: '14px' }}>{course.name}</span>
-                <span style={{ fontSize: '12px', color: colors.textSecondary }}>{course.university?.name || 'Unknown university'}</span>
-              </button>
-            ))}
-          </div>
+        {selectedCourse ? (
+          courseLoading && (
+            <div style={{ fontSize: '13px', color: colors.textSecondary, marginTop: '-8px', marginBottom: '12px' }}>
+              Loading course intake details...
+            </div>
+          )
+        ) : (
+          <EligibleCourseList
+            {...eligibleCourses}
+            query={courseQuery}
+            onSelect={selectCourseForApplication}
+          />
         )}
 
         {selectedCourse && (

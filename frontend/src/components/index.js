@@ -19,3 +19,4 @@ export { default as SegmentedControl } from './SegmentedControl';
 export { default as FilterNotice } from './FilterNotice';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as PublishPreviewDialog } from './PublishPreviewDialog';
+export { default as EligibleCourseList } from './EligibleCourseList';
