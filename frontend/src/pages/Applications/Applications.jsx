@@ -10,7 +10,8 @@ import {
   GraduationCap,
   Plus,
 } from 'lucide-react';
-import { Card, Table, Badge, SearchInput, Button, Select, Modal, Input, Alert } from '../../components';
+import { Card, Table, Badge, SearchInput, Button, Select, Modal, Input, Alert, EligibleCourseList } from '../../components';
+import useEligibleCourses from '../../hooks/useEligibleCourses';
 import { applicationService, leadService, courseService, MONTHS } from '../../services';
 import { buildApplicationQuery } from '../../services/applicationService';
 import {
@@ -71,8 +72,6 @@ const Applications = () => {
   const [leadLoadingMore, setLeadLoadingMore] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
   const [courseQuery, setCourseQuery] = useState('');
-  const [courseResults, setCourseResults] = useState([]);
-  const [courseSearching, setCourseSearching] = useState(false);
   const [courseLoading, setCourseLoading] = useState(false);
   const [courseIntakes, setCourseIntakes] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
@@ -147,30 +146,20 @@ const Applications = () => {
     }
   };
 
-  // --- New Application: step 2, search courses --------------------------------
-  useEffect(() => {
-    if (!showNewAppModal || !selectedLead || selectedCourse || !courseQuery.trim()) { setCourseResults([]); return undefined; }
-    const timer = setTimeout(async () => {
-      setCourseSearching(true);
-      try {
-        const { courses } = await courseService.search({ searchText: courseQuery });
-        setCourseResults(courses);
-      } catch (err) {
-        console.error('Failed to search courses:', err);
-        setCourseResults([]);
-      } finally {
-        setCourseSearching(false);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [courseQuery, showNewAppModal, selectedLead, selectedCourse]);
+  // --- New Application: step 2, courses the selected lead is eligible for ----
+  // Loads as soon as a lead is picked (blank search = browse all eligible
+  // courses); eligibility is computed server-side for that lead.
+  const eligibleCourses = useEligibleCourses({
+    leadId: selectedLead?.id,
+    query: courseQuery,
+    enabled: showNewAppModal && !selectedCourse,
+  });
 
   const resetNewAppForm = () => {
     setLeadQuery('');
     setLeadResults([]);
     setSelectedLead(null);
     setCourseQuery('');
-    setCourseResults([]);
     setSelectedCourse(null);
     setCourseIntakes([]);
     setCourseLoading(false);
@@ -189,7 +178,6 @@ const Applications = () => {
 
   const selectCourseForApplication = async (course) => {
     setSelectedCourse(course);
-    setCourseResults([]);
     setCourseQuery(`${course.name} — ${course.university?.name ?? 'Unknown university'}`);
     setCourseLoading(true);
     setCourseIntakes([]);
@@ -989,7 +977,11 @@ const Applications = () => {
             {' '}
             <button
               type="button"
-              onClick={() => { setSelectedLead(null); setLeadQuery(''); }}
+              onClick={() => {
+                setSelectedLead(null); setLeadQuery('');
+                setSelectedCourse(null); setCourseQuery(''); setCourseIntakes([]);
+                setIntakeMonth(''); setIntakeYear('');
+              }}
               style={{ border: 'none', background: 'transparent', color: colors.brandPrimary, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit', fontSize: '13px' }}
             >
               Change
@@ -1061,35 +1053,16 @@ const Applications = () => {
             <>
               <Input
                 label="Course"
-                placeholder="Search by course or university name..."
+                placeholder="Filter eligible courses by course or university name..."
                 value={courseQuery}
                 onChange={(e) => setCourseQuery(e.target.value)}
               />
-              {courseSearching && (
-                <div style={{ fontSize: '13px', color: colors.textSecondary, marginTop: '-8px', marginBottom: '12px' }}>
-                  Searching...
-                </div>
-              )}
-              {courseResults.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', maxHeight: '260px', overflowY: 'auto' }}>
-                  {courseResults.map((course) => (
-                    <button
-                      key={course.id}
-                      type="button"
-                      onClick={() => selectCourseForApplication(course)}
-                      style={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
-                        width: '100%', padding: '10px 14px', backgroundColor: colors.appBg,
-                        border: `1px solid ${colors.borderLight}`, borderRadius: '8px',
-                        cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
-                      }}
-                    >
-                      <span style={{ fontWeight: '500', color: colors.textPrimary, fontSize: '14px' }}>{course.name}</span>
-                      <span style={{ fontSize: '12px', color: colors.textSecondary }}>{course.university?.name || 'Unknown university'}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <EligibleCourseList
+                {...eligibleCourses}
+                query={courseQuery}
+                onSelect={selectCourseForApplication}
+                profileHref={`/leads/${selectedLead.id}`}
+              />
             </>
           )
         )}
