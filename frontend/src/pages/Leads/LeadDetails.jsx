@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Edit2, Mail, Phone, MapPin, Calendar, GraduationCap, FileText, Plus } from 'lucide-react';
-import { Card, Button, Badge, Modal, Input, Select, Alert, EligibleCourseList } from '../../components';
+import { Card, Button, Badge, Modal, Input, Select, Alert, EligibleCourseList, DeletedLeadBanner } from '../../components';
 import useEligibleCourses from '../../hooks/useEligibleCourses';
 import { leadService, applicationService, courseService, MONTHS } from '../../services';
 import {
@@ -30,6 +30,10 @@ const LeadDetails = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [lead, setLead] = useState(null);
+  // Set when the lead deleted their own account. Such a lead is read-only:
+  // every write returns 409 LEAD_NOT_EDITABLE, so the write controls are hidden.
+  const [deletedInfo, setDeletedInfo] = useState(null);
+  const readOnly = !!deletedInfo;
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -133,6 +137,7 @@ const LeadDetails = () => {
         return null;
       });
       if (profile) {
+        setDeletedInfo(profile.isReadOnly ? { deletedAt: profile.deletedAt } : null);
         setAcademicResults(profile.academicResults);
         setEnglishTestResults(profile.englishTestResults);
         setSharedDocuments(profile.sharedDocuments);
@@ -678,6 +683,17 @@ const LeadDetails = () => {
 
       <Alert variant="error" onDismiss={() => setError('')}>{error}</Alert>
 
+      {readOnly && (
+        <DeletedLeadBanner
+          title={`Account deleted${deletedInfo?.deletedAt
+            ? ` on ${new Date(deletedInfo.deletedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+            : ''}`}
+        >
+          This lead deleted their own account. Their profile, results and applications
+          are kept for reference but can no longer be edited.
+        </DeletedLeadBanner>
+      )}
+
       {/* Profile Header */}
       <Card style={{ marginBottom: '24px' }} padding="0">
         <div style={{
@@ -719,12 +735,17 @@ const LeadDetails = () => {
               <p style={{ margin: '4px 0 12px 0', color: colors.textSecondary, fontSize: '14px' }}>
                 {lead.targetCountry || countries.find((c) => c.id === lead.targetCountryId)?.name || 'No target country set'}
               </p>
-              <Badge variant={leadStatusVariant(lead.status)} size="large">{LEAD_STATUS.label(lead.status)}</Badge>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: isMobile ? 'center' : 'flex-start' }}>
+                <Badge variant={leadStatusVariant(lead.status)} size="large">{LEAD_STATUS.label(lead.status)}</Badge>
+                {readOnly && <Badge size="large">Deleted</Badge>}
+              </div>
             </div>
           </div>
-          <Button icon={Edit2} variant="secondary" onClick={() => setShowEditModal(true)} style={{ width: isMobile ? '100%' : 'auto' }}>
-            Edit Profile
-          </Button>
+          {!readOnly && (
+            <Button icon={Edit2} variant="secondary" onClick={() => setShowEditModal(true)} style={{ width: isMobile ? '100%' : 'auto' }}>
+              Edit Profile
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -811,12 +832,14 @@ const LeadDetails = () => {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                   {result.isVerified && <Badge variant="success" size="small">Verified</Badge>}
+                  {!readOnly && (
                   <Button variant="ghost" size="small" icon={Edit2} disabled={resultBusyId === result.degreeId}
                     onClick={() => openAcademicEditor(result)}>
                     {result.gpa == null ? 'Add result' : 'Edit'}
                   </Button>
+                  )}
                   {/* Verify and Delete only make sense once the slot is filled. */}
-                  {result.gpa != null && (
+                  {!readOnly && result.gpa != null && (
                     <>
                       <Button variant="ghost" size="small" disabled={resultBusyId === result.degreeId}
                         onClick={() => toggleAcademicVerified(result)}>
@@ -882,11 +905,13 @@ const LeadDetails = () => {
                 )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                   {result.isVerified && <Badge variant="success" size="small">Verified</Badge>}
+                  {!readOnly && (
                   <Button variant="ghost" size="small" icon={Edit2} disabled={resultBusyId === result.testId}
                     onClick={() => openEnglishEditor(result)}>
                     {result.overallScore == null ? 'Add result' : 'Edit'}
                   </Button>
-                  {result.overallScore != null && (
+                  )}
+                  {!readOnly && result.overallScore != null && (
                     <>
                       <Button variant="ghost" size="small" disabled={resultBusyId === result.testId}
                         onClick={() => toggleEnglishVerified(result)}>
@@ -933,7 +958,7 @@ const LeadDetails = () => {
         {/* This lead's applications - GET /crm/leads/{leadId}/applications */}
         <Card
           title="Applications"
-          headerAction={(
+          headerAction={readOnly ? null : (
             <Button variant="ghost" size="small" icon={Plus} onClick={() => { resetNewAppForm(); setShowNewAppModal(true); }}>
               New Application
             </Button>
