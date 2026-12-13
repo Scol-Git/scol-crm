@@ -10,7 +10,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { Card, Button, Badge, Modal, Select, Alert } from '../../components';
+import { Card, Button, Badge, Modal, Select, Alert, DeletedLeadBanner } from '../../components';
 import { applicationService, leadService } from '../../services';
 import {
   APPLICATION_STATUS,
@@ -145,6 +145,10 @@ const ApplicationDetails = () => {
   const [editingNoteText, setEditingNoteText] = useState('');
   const [rejectModalDoc, setRejectModalDoc] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  // The owning lead deleted their account: the application is read-only
+  // (writes return 409 LEAD_NOT_EDITABLE). Downloads stay available.
+  const [leadDeletedAt, setLeadDeletedAt] = useState(null);
+  const [readOnly, setReadOnly] = useState(false);
 
   const modalStatusOptions = useMemo(() => {
     if (!application?.stage) return APPLICATION_STATUS.options;
@@ -190,6 +194,8 @@ const ApplicationDetails = () => {
         leadService.getProfile(resolvedLeadId).catch(() => null),
       ]);
 
+      setReadOnly(!!leadProfile?.isReadOnly);
+      setLeadDeletedAt(leadProfile?.deletedAt ?? null);
       const personal = leadProfile?.personal ?? null;
       setApplication(personal
         ? {
@@ -483,6 +489,15 @@ const ApplicationDetails = () => {
 
       <Alert variant="error" onDismiss={() => setError('')}>{error}</Alert>
       <Alert variant="error" onDismiss={() => setActionError('')}>{actionError}</Alert>
+      {readOnly && (
+        <DeletedLeadBanner
+          title={`Applicant account deleted${leadDeletedAt
+            ? ` on ${new Date(leadDeletedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+            : ''}`}
+        >
+          This application is read-only. You can still view it and download its documents.
+        </DeletedLeadBanner>
+      )}
 
       {/* Header */}
       <Card style={{ marginBottom: '24px' }} padding={isMobile ? '20px' : '32px'}>
@@ -542,7 +557,7 @@ const ApplicationDetails = () => {
               </div>
             </div>
           </div>
-          <div style={{
+          {!readOnly && <div style={{
             display: 'flex',
             flexDirection: isMobile ? 'column' : 'row',
             gap: '12px'
@@ -560,7 +575,7 @@ const ApplicationDetails = () => {
             >
               Update Status
             </Button>
-          </div>
+          </div>}
         </div>
       </Card>
 
@@ -686,7 +701,7 @@ const ApplicationDetails = () => {
                           </Badge>
                         </div>
 
-                        {doc.documentTypeId && canUploadMore && (
+                        {!readOnly && doc.documentTypeId && canUploadMore && (
                           <label
                             style={{
                               display: 'inline-flex',
@@ -769,12 +784,12 @@ const ApplicationDetails = () => {
                                   <Button variant="ghost" size="small" icon={Download} disabled={fileBusy} onClick={() => handleDownload(doc, uploadedDoc)}>
                                     Download
                                   </Button>
-                                  {uploadedDoc.status !== 'VERIFIED' && (
+                                  {!readOnly && uploadedDoc.status !== 'VERIFIED' && (
                                     <Button variant="ghost" size="small" disabled={fileBusy} onClick={() => handleDocumentStatus(doc, uploadedDoc, 'VERIFIED')}>
                                       Verify
                                     </Button>
                                   )}
-                                  {uploadedDoc.status !== 'REJECTED' && (
+                                  {!readOnly && uploadedDoc.status !== 'REJECTED' && (
                                     <Button variant="ghost" size="small" disabled={fileBusy} onClick={() => handleDocumentStatus(doc, uploadedDoc, 'REJECTED')}>
                                       Reject
                                     </Button>
@@ -855,7 +870,7 @@ const ApplicationDetails = () => {
                               {new Date(note.createdAt).toLocaleString()}
                             </span>
                           ) : <span />}
-                          <div style={{ display: 'flex', gap: '4px' }}>
+                          {!readOnly && <div style={{ display: 'flex', gap: '4px' }}>
                             <Button variant="ghost" size="small" onClick={() => handleToggleNoteResolved(note)}>
                               {note.isResolved ? 'Reopen' : 'Resolve'}
                             </Button>
@@ -870,7 +885,7 @@ const ApplicationDetails = () => {
                             <Button variant="ghost" size="small" icon={Trash2} onClick={() => handleDeleteNote(note)}>
                               Delete
                             </Button>
-                          </div>
+                          </div>}
                         </div>
                       </>
                     )}
@@ -880,7 +895,7 @@ const ApplicationDetails = () => {
                 <p style={{ margin: 0, color: colors.textSecondary }}>No notes yet.</p>
               )}
             </div>
-            <div>
+            {!readOnly && <div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <textarea
                   value={noteContent}
@@ -905,7 +920,7 @@ const ApplicationDetails = () => {
               <div style={{ textAlign: 'right', fontSize: '12px', color: colors.textSecondary, marginTop: '4px' }}>
                 {noteContent.length}/1000
               </div>
-            </div>
+            </div>}
           </Card>
         </div>
 
