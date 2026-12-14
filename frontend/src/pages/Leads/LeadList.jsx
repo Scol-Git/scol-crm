@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus, Edit2, Eye } from 'lucide-react';
-import { Card, Table, Button, Badge, SearchInput, Modal, Input, Select, Alert } from '../../components';
-import { leadService, buildLeadQuery } from '../../services';
+import { Card, Table, Button, Badge, SearchInput, Modal, Input, Select, Alert, SegmentedControl, DeletedLeadBanner } from '../../components';
+import { leadService, buildLeadQuery, LEAD_LIFECYCLE } from '../../services';
 import { LEAD_STATUS, leadStatusVariant, REGISTER_SOURCE, GENDER_OPTIONS } from '../../services/mappers';
 import { colors } from '../../theme';
 
@@ -19,6 +19,7 @@ const normalizePhone = (phone) => {
 
 const LeadList = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -60,6 +61,13 @@ const LeadList = () => {
   });
   const [dateError, setDateError] = useState('');
   const [errors, setErrors] = useState({});
+  // ACTIVE = live leads (default). DELETED = leads who deleted their own
+  // account; those are read-only.
+  // The dashboard's "Deleted Accounts" card opens this page on the Deleted view.
+  const [lifecycleState, setLifecycleState] = useState(
+    location.state?.lifecycleState === LEAD_LIFECYCLE.DELETED ? LEAD_LIFECYCLE.DELETED : LEAD_LIFECYCLE.ACTIVE,
+  );
+  const isDeletedView = lifecycleState === LEAD_LIFECYCLE.DELETED;
 
   useEffect(() => {
     loadDropdownData();
@@ -76,9 +84,10 @@ const LeadList = () => {
   useEffect(() => {
     const timer = setTimeout(() => loadLeads(), 350);
     return () => clearTimeout(timer);
-  }, [searchQuery, filters.status, filters.country, filters.englishTest, filters.dateFrom, filters.dateTo]);
+  }, [searchQuery, filters.status, filters.country, filters.englishTest, filters.dateFrom, filters.dateTo, lifecycleState]);
 
   const currentQuery = () => buildLeadQuery({
+    lifecycleState,
     searchText: searchQuery,
     status: filters.status,
     countryId: filters.country,
@@ -298,7 +307,10 @@ const LeadList = () => {
             {value?.charAt(0) || '?'}
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: '500', color: colors.textPrimary }}>{value}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '500', color: colors.textPrimary }}>
+              {value}
+              {row.isReadOnly && <Badge size="small">Deleted</Badge>}
+            </div>
             <div style={{ fontSize: '12px', color: colors.textSecondary }}>{row.phone || '-'}</div>
           </div>
         </div>
@@ -354,7 +366,17 @@ const LeadList = () => {
           >
             {value?.charAt(0) || '?'}
           </div>
-          <span style={{ fontWeight: '500', color: colors.textPrimary }}>{value}</span>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontWeight: '500', color: colors.textPrimary }}>{value}</span>
+              {row.isReadOnly && <Badge size="small">Deleted</Badge>}
+            </div>
+            {row.isReadOnly && row.deletedAt && (
+              <div style={{ fontSize: '12px', color: colors.textSecondary }}>
+                Deleted on {new Date(row.deletedAt).toLocaleDateString()}
+              </div>
+            )}
+          </div>
         </div>
       ),
     },
@@ -414,7 +436,7 @@ const LeadList = () => {
           >
             <Eye size={16} />
           </button>
-          <button
+          {!row.isReadOnly && <button
             onClick={(e) => {
               e.stopPropagation();
               openEditModal(row);
@@ -430,7 +452,7 @@ const LeadList = () => {
             title="Edit"
           >
             <Edit2 size={16} />
-          </button>
+          </button>}
         </div>
       ),
     },
@@ -464,10 +486,30 @@ const LeadList = () => {
           placeholder="Search by name, email, or phone..."
           style={{ width: isMobile ? '100%' : '350px' }}
         />
-        <Button icon={Plus} onClick={() => setShowAddModal(true)} style={{ width: isMobile ? '100%' : 'auto' }}>
-          Add Lead
-        </Button>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <SegmentedControl
+            ariaLabel="Lead lifecycle"
+            value={lifecycleState}
+            onChange={setLifecycleState}
+            options={[
+              { value: LEAD_LIFECYCLE.ACTIVE, label: 'Active' },
+              { value: LEAD_LIFECYCLE.DELETED, label: 'Deleted' },
+            ]}
+          />
+          {!isDeletedView && (
+            <Button icon={Plus} onClick={() => setShowAddModal(true)} style={{ width: isMobile ? '100%' : 'auto' }}>
+              Add Lead
+            </Button>
+          )}
+        </div>
       </div>
+
+      {isDeletedView && (
+        <DeletedLeadBanner title="Deleted accounts">
+          These leads deleted their own account. You can still view their profile and
+          history, but nothing can be changed.
+        </DeletedLeadBanner>
+      )}
 
       {/* Filter Bar */}
       <div style={{

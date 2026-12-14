@@ -16,6 +16,8 @@ export { default as BulkImportStatusChip } from './BulkImportStatusChip';
 export { default as ProgressBar } from './ProgressBar';
 export { default as Pagination } from './Pagination';
 export { default as SegmentedControl } from './SegmentedControl';
+export { default as DeletedLeadBanner } from './DeletedLeadBanner';
 export { default as FilterNotice } from './FilterNotice';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as PublishPreviewDialog } from './PublishPreviewDialog';
+export { default as EligibleCourseList } from './EligibleCourseList';

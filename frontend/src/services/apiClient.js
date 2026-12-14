@@ -166,6 +166,17 @@ function buildError(path, res, json) {
     return err;
   }
 
+  // A lead who deleted their own account is read-only forever (409).
+  if (json?.error?.code === 'LEAD_NOT_EDITABLE') {
+    const err = new ApiError(
+      'This lead has deleted their account and can no longer be edited.',
+      json?.statusCode ?? res.status,
+      'LEAD_NOT_EDITABLE',
+    );
+    err.rawMessage = raw;
+    return err;
+  }
+
   return new ApiError(raw, json?.statusCode ?? res.status, json?.error?.code, json?.error?.details);
 }
 

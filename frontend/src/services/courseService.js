@@ -10,6 +10,7 @@
 // These replace the lead-facing /search, /search/advanced and /courses/{id}
 // endpoints the CRM used before the backend grew /crm equivalents.
 import { api, extractList } from './apiClient';
+import { buildCourseSearchBody } from '../utils/eligibleCourses';
 
 const PAGE_LIMIT = 15;
 
@@ -43,6 +44,9 @@ const normalizeCourse = (raw = {}) => ({
   initialDeposit: raw.initialDeposit ?? null,
   applicationFee: raw.applicationFee ?? null,
   hasScholarship: !!raw.isScholarshipAvailable,
+  // Only computed when the search was given a leadId.
+  isEligible: raw.isEligible ?? null,
+  alreadyApplied: !!raw.alreadyApplied,
   engRequirements: raw.engRequirements ?? [],
   // Optional on CourseResultDto; only an explicit `false` is a draft.
   isPublished: raw.isPublished !== false,
@@ -102,19 +106,18 @@ export const courseService = {
   // optional. Left out, the request is exactly what it was before drafts
   // existed (published only). For counsellors the backend forces PUBLISHED and
   // ignores importBatchId; uniId still applies.
-  async search({ searchText, filters, ranges, flags, cursor, limit, publishStatus, importBatchId, uniId } = {}) {
-    const data = await api.post('/crm/search', {
-      pagination: { limit: limit ?? PAGE_LIMIT, ...(cursor ? { cursor } : {}) },
-      ...(searchText?.trim() ? { searchText: searchText.trim() } : {}),
-      ...(filters ? { filters } : {}),
-      ...(ranges ? { ranges } : {}),
-      ...(flags ? { flags } : {}),
-      ...(publishStatus ? { publishStatus } : {}),
-      ...(importBatchId ? { importBatchId } : {}),
-      ...(uniId ? { uniId } : {}),
-    });
+  //
+  // leadId (optional): eligibility is computed for that lead and listType
+  // (default ELIGIBLE_ONLY) filters on it; academicFormStatus is returned.
+  async search(opts = {}) {
+    const data = await api.post('/crm/search', buildCourseSearchBody(opts, PAGE_LIMIT));
     const { items, pagination } = extractList(data, ['courses']);
-    return { courses: items.map(normalizeCourse), pagination };
+    return {
+      courses: items.map(normalizeCourse),
+      pagination,
+      // Only present when opts.leadId was given.
+      academicFormStatus: data?.academicFormStatus ?? null,
+    };
   },
 
   // Kept as an alias so existing callers that distinguished the two still work.
