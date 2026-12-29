@@ -7,6 +7,7 @@ import {
   Settings,
   BookOpen,
   FileText,
+  FilePlus,
   CheckSquare,
   BarChart3,
   Building2,
@@ -81,6 +82,7 @@ const Sidebar = ({ isOpen, isMobile, onClose }) => {
     { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/leads', label: 'Leads', icon: Users },
     { path: '/applications', label: 'Applications', icon: FileText },
+    { path: '/add-application', label: 'Add Application', icon: FilePlus },
     { path: '/courses', label: 'Courses', icon: GraduationCap },
     { path: '/universities', label: 'Universities', icon: Building2 },
     // CSV upload and draft publishing are ADMIN-only on the backend.

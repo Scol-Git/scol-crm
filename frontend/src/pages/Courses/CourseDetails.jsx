@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
 import { ArrowLeft, Edit2, Info, MapPin, ExternalLink, PlayCircle, Trash2 } from 'lucide-react';
 import { Card, Button, Badge, Modal, Input, Select, Alert, DraftBadge, ConfirmDialog } from '../../components';
 import { useAuth, useToast } from '../../context';
@@ -8,6 +8,7 @@ import { crmUniversityService } from '../../services/crmUniversityService';
 import { splitFieldErrors } from '../../utils/formErrors';
 import { backLabelFor } from '../../utils/format';
 import { colors } from '../../theme';
+import ApplyPanel from './ApplyPanel';
 
 // Renders the tabbed course profile using the live CourseDetailsResponseDto.
 // The `tabs` array comes from the backend, so the tab set adapts if it changes.
@@ -226,15 +227,23 @@ const youTubeId = (url = '') => {
   return m ? m[1] : null;
 };
 
-const CourseDetails = () => {
+// `applyMode` (the /add-application/courses/:id route) adds the panel that
+// creates an application for ?leadId=, and hides the ADMIN editing controls.
+const CourseDetails = ({ applyMode = false }) => {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAdmin } = useAuth();
+  const [searchParams] = useSearchParams();
+  const applyLeadId = applyMode ? (searchParams.get('leadId') ?? '') : '';
+  const auth = useAuth();
+  const isAdmin = auth.isAdmin && !applyMode;
   const toast = useToast();
 
   // The search (with its filters) the user came from, when there was one.
-  const backTo = typeof location.state?.from === 'string' ? location.state.from : '/courses';
+  const defaultBack = applyMode
+    ? `/add-application${applyLeadId ? `?leadId=${encodeURIComponent(applyLeadId)}` : ''}`
+    : '/courses';
+  const backTo = typeof location.state?.from === 'string' ? location.state.from : defaultBack;
 
   const [course, setCourse] = useState(null);
   // { intakeIsPublished, courseIsPublished, universityIsPublished, importBatchId }
@@ -802,7 +811,7 @@ const CourseDetails = () => {
     navigate(`/universities/${uniId}`, {
       state: {
         // Lets the university page's Back link return to this course.
-        from: location.pathname,
+        from: applyMode ? `${location.pathname}${location.search}` : location.pathname,
         university: {
           id: uniId,
           name: uni.uniName || uni.name,
@@ -938,6 +947,15 @@ const CourseDetails = () => {
           </div>
         </div>
       </Card>
+
+      {applyMode && (
+        <ApplyPanel
+          key={`${id}-${applyLeadId}`}
+          leadId={applyLeadId}
+          course={course}
+          cardIntake={location.state?.course?.intake}
+        />
+      )}
 
       {/* Tabs - driven by the backend's tabs[] */}
       <div style={{

@@ -118,6 +118,7 @@ const Header = ({ title, onMenuClick, isMobile }) => {
 
   const leftStyle = {
     display: 'flex',
+    minWidth: 0, // lets a long title shorten instead of widening the page
     alignItems: 'center',
     gap: isMobile ? '12px' : '24px',
     flex: isMobile ? 1 : 'none',

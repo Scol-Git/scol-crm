@@ -3,6 +3,8 @@
 // runner can load this file directly.
 
 export const ELIGIBLE_ONLY = 'ELIGIBLE_ONLY';
+// Every course, eligible or not (Add Application page).
+export const ALL_COURSES = 'ALL';
 
 // Request body for POST /crm/search. When leadId is set, the backend
 // computes eligibility for that lead (not the signed-in user) and listType

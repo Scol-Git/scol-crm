@@ -59,7 +59,8 @@ What the backend has, and what we still need.
 | `POST …/status-changes` | "Update Status". Remarks **required** for `ON_HOLD`, `COMPLETED`, `REJECTED`, `CANCELLED` |
 | `POST …/stage-changes` | "Update Stage". Remarks **required** when moving to an earlier stage |
 | `GET /crm/leads/{leadId}/applications` | **Lead Details** — that lead's applications |
-| `POST /crm/leads/{leadId}/applications` | Create an application for a lead (`applicationService.create`) |
+| `POST /crm/leads/{leadId}/applications` | Create an application for a lead (`applicationService.create`). Rejects a course the lead is not eligible for |
+| `POST /crm/leads/{leadId}/applications/without-eligibility-check` | **Add Application**: same body and response, but any published course is accepted (`applicationService.createWithoutEligibilityCheck`) |
 
 ### CRM Notes — 4 (all wired ✅)
 
@@ -88,7 +89,7 @@ no document can actually be uploaded. See [BACKEND-ISSUES.md](BACKEND-ISSUES.md)
 
 | Endpoint | Screen — what it powers |
 | --- | --- |
-| `POST /crm/search` | **Courses** — course cards, text search **and** the Advanced Search modal |
+| `POST /crm/search` | **Courses** — course cards, text search **and** the Advanced Search modal. **Add Application** sends `leadId` with `listType: ALL` to list every course, eligible or not |
 | `GET /crm/search/filters` | Country + programme options in Advanced Search |
 | `GET /crm/courses/{courseId}` | **Course Details** — tabs, ranking, fees, requirements, intakes. Returns **neither `courseDuration` nor `applicationDeadline`**, though `PATCH` accepts both |
 | `PATCH /crm/courses/{courseId}` | **Course Details** — "Edit" (ADMIN only). Duration prefills from the search row carried over by the Courses list; the deadline can't be prefilled at all |
