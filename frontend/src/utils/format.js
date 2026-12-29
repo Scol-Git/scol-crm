@@ -64,6 +64,8 @@ export const backLabelFor = (from, fallback) => {
   if (from.startsWith('/bulk-imports')) return 'Back to import batch';
   if (from.startsWith('/universities/')) return 'Back to University';
   if (from.startsWith('/universities')) return 'Back to Universities';
+  if (from.startsWith('/add-application/courses/')) return 'Back to Course';
+  if (from.startsWith('/add-application')) return 'Back to course selection';
   if (from.startsWith('/courses/')) return 'Back to Course';
   if (from.startsWith('/courses')) return 'Back to Courses';
   return fallback;

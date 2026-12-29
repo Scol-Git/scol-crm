@@ -21,19 +21,8 @@ import {
   applicationStageVariant,
   getStageAllowedStatuses,
 } from '../../services/mappers';
+import { parseIntakeString } from '../../utils/intakes';
 import { colors } from '../../theme';
-
-const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-// "January 2027" -> { month: 1, year: 2027, label: 'January 2027', value: '1-2027' } | null
-const parseIntakeString = (str) => {
-  const [name, yr] = String(str).trim().split(/\s+/);
-  const month = MONTH_KEYS.indexOf((name || '').slice(0, 3).toLowerCase()) + 1;
-  const year = Number(yr);
-  if (!month || !Number.isInteger(year)) return null;
-  const label = MONTHS.find((m) => m.value === month)?.label ?? name;
-  return { month, year, label: `${label} ${year}`, value: `${month}-${year}` };
-};
 
 const Applications = () => {
   const navigate = useNavigate();

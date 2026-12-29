@@ -38,6 +38,7 @@ const MainLayout = () => {
     if (path === '/dashboard' || path === '/') return 'Dashboard';
     if (path.startsWith('/leads')) return 'Leads';
     if (path.startsWith('/applications')) return 'Applications';
+    if (path.startsWith('/add-application')) return 'Add Application';
     if (path.startsWith('/universities')) return 'Universities';
     if (path.startsWith('/courses')) return 'Courses';
     if (path.startsWith('/bulk-imports')) return 'Bulk Imports';
