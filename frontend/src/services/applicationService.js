@@ -141,6 +141,16 @@ export const applicationService = {
     return normalizeApplication(data ?? { leadId, ...payload });
   },
 
+  // Same as create(), but the course may be one the lead is not eligible for.
+  // Duplicate and unpublished-intake checks still apply on the server.
+  async createWithoutEligibilityCheck(leadId, { universityId, courseId, intake }) {
+    return api.post(`/crm/leads/${leadId}/applications/without-eligibility-check`, {
+      universityId,
+      courseId,
+      intake: toIntake(intake),
+    });
+  },
+
   // Resolves the owning leadId for an application when it wasn't passed via
   // router state (direct URL / refresh). Walks the cursor with a wide date range
   // so the server's default single-month window doesn't hide older applications.

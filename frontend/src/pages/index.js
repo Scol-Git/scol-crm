@@ -5,6 +5,7 @@ export { UniversityList, UniversityDetails } from './Universities';
 export { BulkImportList, BulkImportDetails } from './BulkImports';
 export { default as Settings } from './Settings';
 export { Applications, ApplicationDetails } from './Applications';
+export { default as AddApplication } from './AddApplication';
 export { default as Tasks } from './Tasks';
 export { default as Reports } from './Reports';
 export { default as NotFound } from './NotFound/NotFound';

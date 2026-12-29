@@ -29,6 +29,8 @@ export const crmDashboardService = {
       onlineLeads: lead.onlineLead ?? 0,
       offlineLeads: lead.offlineLead ?? 0,
       loggedInLeads: lead.loggedInLead ?? 0,
+      // Leads registered in the range who later deleted their own account.
+      deletedLeads: d?.deletedLeadCount ?? 0,
 
       totalEnrollment: enrol.totalEnrollment ?? 0,
       onlineEnrollment: enrol.onlineEnrollment ?? 0,

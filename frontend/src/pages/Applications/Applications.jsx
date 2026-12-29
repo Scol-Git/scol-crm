@@ -10,7 +10,8 @@ import {
   GraduationCap,
   Plus,
 } from 'lucide-react';
-import { Card, Table, Badge, SearchInput, Button, Select, Modal, Input, Alert } from '../../components';
+import { Card, Table, Badge, SearchInput, Button, Select, Modal, Input, Alert, EligibleCourseList } from '../../components';
+import useEligibleCourses from '../../hooks/useEligibleCourses';
 import { applicationService, leadService, courseService, MONTHS } from '../../services';
 import { buildApplicationQuery } from '../../services/applicationService';
 import {
@@ -20,6 +21,7 @@ import {
   applicationStageVariant,
   getStageAllowedStatuses,
 } from '../../services/mappers';
+import { parseIntakeString } from '../../utils/intakes';
 import { colors } from '../../theme';
 
 const Applications = () => {
@@ -59,8 +61,6 @@ const Applications = () => {
   const [leadLoadingMore, setLeadLoadingMore] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
   const [courseQuery, setCourseQuery] = useState('');
-  const [courseResults, setCourseResults] = useState([]);
-  const [courseSearching, setCourseSearching] = useState(false);
   const [courseLoading, setCourseLoading] = useState(false);
   const [courseIntakes, setCourseIntakes] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
@@ -135,30 +135,20 @@ const Applications = () => {
     }
   };
 
-  // --- New Application: step 2, search courses --------------------------------
-  useEffect(() => {
-    if (!showNewAppModal || !selectedLead || selectedCourse || !courseQuery.trim()) { setCourseResults([]); return undefined; }
-    const timer = setTimeout(async () => {
-      setCourseSearching(true);
-      try {
-        const { courses } = await courseService.search({ searchText: courseQuery });
-        setCourseResults(courses);
-      } catch (err) {
-        console.error('Failed to search courses:', err);
-        setCourseResults([]);
-      } finally {
-        setCourseSearching(false);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [courseQuery, showNewAppModal, selectedLead, selectedCourse]);
+  // --- New Application: step 2, courses the selected lead is eligible for ----
+  // Loads as soon as a lead is picked (blank search = browse all eligible
+  // courses); eligibility is computed server-side for that lead.
+  const eligibleCourses = useEligibleCourses({
+    leadId: selectedLead?.id,
+    query: courseQuery,
+    enabled: showNewAppModal && !selectedCourse,
+  });
 
   const resetNewAppForm = () => {
     setLeadQuery('');
     setLeadResults([]);
     setSelectedLead(null);
     setCourseQuery('');
-    setCourseResults([]);
     setSelectedCourse(null);
     setCourseIntakes([]);
     setCourseLoading(false);
@@ -177,78 +167,42 @@ const Applications = () => {
 
   const selectCourseForApplication = async (course) => {
     setSelectedCourse(course);
-    setCourseResults([]);
     setCourseQuery(`${course.name} — ${course.university?.name ?? 'Unknown university'}`);
     setCourseLoading(true);
+    setCourseIntakes([]);
+    setIntakeMonth('');
+    setIntakeYear('');
     try {
-      // SCOL-CRM-001 & SCOL-CRM-021:
       // The search endpoint returns courseIntake.id as `courseId`.
-      // Calling getById resolves the real uniCourseId and all available upcoming intakes.
+      // getById resolves the real uniCourseId and the available intakes.
       const details = await courseService.getById(course.id);
-      const realCourseId = details?.course?.courseId || course.id;
-      const rawIntakes = details?.course?.upcomingIntakes || details?.course?.intakes || [];
-      const stringIntakes = Array.isArray(details?.course?.intakeDates?.intakes) ? details.course.intakeDates.intakes : [];
+      console.log('[New Application] course details:', details); // TEMP: remove after verifying
 
-      let availableIntakes = [];
-      if (Array.isArray(rawIntakes) && rawIntakes.length > 0) {
-        availableIntakes = rawIntakes.map(item => ({
-          month: item.intakeMonth,
-          year: item.intakeYear,
-          label: `${MONTHS.find(m => m.value === item.intakeMonth)?.label || item.intakeMonth} ${item.intakeYear}`,
-          value: `${item.intakeMonth}-${item.intakeYear}`,
-        }));
-      } else if (stringIntakes.length > 0) {
-        availableIntakes = stringIntakes.map((str) => {
-          const parts = String(str).trim().split(/\s+/);
-          const monthName = parts[0];
-          const yearNum = Number(parts[1]) || new Date().getFullYear();
-          const matchedMonth = MONTHS.find(m => m.label.toLowerCase() === monthName?.toLowerCase() || String(m.value) === monthName);
-          const monthNum = matchedMonth ? matchedMonth.value : 12;
-          return {
-            month: monthNum,
-            year: yearNum,
-            label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-            value: `${monthNum}-${yearNum}`,
-          };
-        });
-      } else if (course.intake) {
-        const monthNum = typeof course.intake.name === 'string'
-          ? (MONTHS.find(m => m.label.toLowerCase() === course.intake.name.toLowerCase())?.value || 12)
-          : (course.intake.intakeMonth || 12);
-        const yearNum = course.intake.year || course.intake.intakeYear || new Date().getFullYear();
-        availableIntakes = [{
-          month: monthNum,
-          year: yearNum,
-          label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-          value: `${monthNum}-${yearNum}`,
-        }];
-      }
+      // Accept both the raw API shape (courseDetails) and a mapped shape (course).
+      const c = details?.courseDetails ?? details?.course ?? details ?? {};
+      const realCourseId = c.courseId || course.id;
+
+      const structured = c.upcomingIntakes || c.intakes || [];
+      const strings = c.intakeDates?.intakes ?? [];
+
+      const availableIntakes = Array.isArray(structured) && structured.length > 0
+        ? structured.map((i) => ({
+          month: i.intakeMonth,
+          year: i.intakeYear,
+          label: `${MONTHS.find((m) => m.value === i.intakeMonth)?.label ?? i.intakeMonth} ${i.intakeYear}`,
+          value: `${i.intakeMonth}-${i.intakeYear}`,
+        }))
+        : strings.map(parseIntakeString).filter(Boolean);
 
       setCourseIntakes(availableIntakes);
       if (availableIntakes.length > 0) {
         setIntakeMonth(String(availableIntakes[0].month));
         setIntakeYear(String(availableIntakes[0].year));
       }
-      setSelectedCourse({
-        ...course,
-        realCourseId,
-      });
+      setSelectedCourse({ ...course, realCourseId });
     } catch (err) {
       console.error('Failed to load course details for application:', err);
-      if (course.intake) {
-        const monthNum = typeof course.intake.name === 'string'
-          ? (MONTHS.find(m => m.label.toLowerCase() === course.intake.name.toLowerCase())?.value || 12)
-          : (course.intake.intakeMonth || 12);
-        const yearNum = course.intake.year || course.intake.intakeYear || new Date().getFullYear();
-        setCourseIntakes([{
-          month: monthNum,
-          year: yearNum,
-          label: `${MONTHS.find(m => m.value === monthNum)?.label || monthNum} ${yearNum}`,
-          value: `${monthNum}-${yearNum}`,
-        }]);
-        setIntakeMonth(String(monthNum));
-        setIntakeYear(String(yearNum));
-      }
+      // No intake guessing: the form falls back to the manual month/year inputs.
     } finally {
       setCourseLoading(false);
     }
@@ -1012,7 +966,11 @@ const Applications = () => {
             {' '}
             <button
               type="button"
-              onClick={() => { setSelectedLead(null); setLeadQuery(''); }}
+              onClick={() => {
+                setSelectedLead(null); setLeadQuery('');
+                setSelectedCourse(null); setCourseQuery(''); setCourseIntakes([]);
+                setIntakeMonth(''); setIntakeYear('');
+              }}
               style={{ border: 'none', background: 'transparent', color: colors.brandPrimary, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit', fontSize: '13px' }}
             >
               Change
@@ -1084,35 +1042,16 @@ const Applications = () => {
             <>
               <Input
                 label="Course"
-                placeholder="Search by course or university name..."
+                placeholder="Filter eligible courses by course or university name..."
                 value={courseQuery}
                 onChange={(e) => setCourseQuery(e.target.value)}
               />
-              {courseSearching && (
-                <div style={{ fontSize: '13px', color: colors.textSecondary, marginTop: '-8px', marginBottom: '12px' }}>
-                  Searching...
-                </div>
-              )}
-              {courseResults.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px', maxHeight: '260px', overflowY: 'auto' }}>
-                  {courseResults.map((course) => (
-                    <button
-                      key={course.id}
-                      type="button"
-                      onClick={() => selectCourseForApplication(course)}
-                      style={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
-                        width: '100%', padding: '10px 14px', backgroundColor: colors.appBg,
-                        border: `1px solid ${colors.borderLight}`, borderRadius: '8px',
-                        cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
-                      }}
-                    >
-                      <span style={{ fontWeight: '500', color: colors.textPrimary, fontSize: '14px' }}>{course.name}</span>
-                      <span style={{ fontSize: '12px', color: colors.textSecondary }}>{course.university?.name || 'Unknown university'}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <EligibleCourseList
+                {...eligibleCourses}
+                query={courseQuery}
+                onSelect={selectCourseForApplication}
+                profileHref={`/leads/${selectedLead.id}`}
+              />
             </>
           )
         )}

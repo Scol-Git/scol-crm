@@ -16,6 +16,7 @@ import {
   Settings,
   Applications,
   ApplicationDetails,
+  AddApplication,
   Tasks,
   Reports,
   NotFound,
@@ -56,6 +57,9 @@ function App() {
             <Route path="bulk-imports/:batchId" element={<AdminRoute><BulkImportDetails /></AdminRoute>} />
             <Route path="applications" element={<Applications />} />
             <Route path="applications/:id" element={<ApplicationDetails />} />
+            {/* Any published course, eligible or not: lead -> course -> intake */}
+            <Route path="add-application" element={<AddApplication />} />
+            <Route path="add-application/courses/:id" element={<CourseDetails applyMode />} />
             <Route path="tasks" element={<Tasks />} />
             <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Settings />} />

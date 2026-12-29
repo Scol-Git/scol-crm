@@ -5,6 +5,7 @@ import {
   GraduationCap,
   ArrowRight,
   Filter,
+  UserX,
 } from 'lucide-react';
 import { Card, MetricCard, Badge, Table, Input, Alert } from '../../components';
 import { dashboardService } from '../../services';
@@ -211,6 +212,24 @@ const Dashboard = () => {
           icon={GraduationCap}
           color={colors.warning}
         />
+        {/* Leads who deleted their own account - opens the list's Deleted view. */}
+        <div
+          role="button"
+          tabIndex={0}
+          title="View deleted accounts"
+          style={{ cursor: 'pointer' }}
+          onClick={() => navigate('/leads', { state: { lifecycleState: 'DELETED' } })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') navigate('/leads', { state: { lifecycleState: 'DELETED' } });
+          }}
+        >
+          <MetricCard
+            title="Deleted Accounts"
+            value={stats?.deletedLeads || 0}
+            icon={UserX}
+            color={colors.error}
+          />
+        </div>
       </div>
 
       {/* Application Statuses Bar Chart */}

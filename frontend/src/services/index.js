@@ -34,15 +34,22 @@ const normalizeLead = (raw = {}) => ({
   enrollmentStatus: raw.enrollmentStatus ?? null,
   enrollmentDate: raw.enrollmentDate ?? null,
   createdAt: raw.registerDate ?? raw.createdAt ?? null,
+  lifecycleState: raw.lifecycleState ?? LEAD_LIFECYCLE.ACTIVE,
+  deletedAt: raw.deletedAt ?? null,
+  isReadOnly: raw.isReadOnly ?? false,
   _raw: raw,
 });
+
+// Backend LeadLifecycleState. DELETED = the lead deleted their own account;
+// such a lead is read-only (writes return 409 LEAD_NOT_EDITABLE).
+export const LEAD_LIFECYCLE = { ACTIVE: 'ACTIVE', DELETED: 'DELETED' };
 
 // Backend caps pagination.limit at 50 (CursorPaginationDto).
 const PAGE_LIMIT = 50;
 
 // Maps the UI's flat filter state onto CrmLeadFiltersDto / CrmLeadRangesDto /
 // CrmLeadFlagsDto. Empty values are omitted so we never send empty arrays.
-export const buildLeadQuery = ({ searchText, status, countryId, consultantId, englishTest, dateFrom, dateTo } = {}) => {
+export const buildLeadQuery = ({ searchText, status, countryId, consultantId, englishTest, dateFrom, dateTo, lifecycleState } = {}) => {
   const filters = {};
   if (status) filters.leadStatuses = [status];
   if (countryId) filters.targetCountryIds = [countryId];
@@ -57,6 +64,7 @@ export const buildLeadQuery = ({ searchText, status, countryId, consultantId, en
   if (englishTest === 'false' || englishTest === false) flags.hasPassedEnglishTest = false;
 
   return {
+    ...(lifecycleState ? { lifecycleState } : {}),
     ...(searchText?.trim() ? { searchText: searchText.trim() } : {}),
     ...(Object.keys(filters).length ? { filters } : {}),
     ...(Object.keys(ranges).length ? { ranges } : {}),
@@ -66,8 +74,9 @@ export const buildLeadQuery = ({ searchText, status, countryId, consultantId, en
 
 // Lead Services - backed by CRM Leads endpoints
 export const leadService = {
-  async getAll({ searchText, filters, ranges, flags, cursor, limit } = {}) {
+  async getAll({ searchText, filters, ranges, flags, cursor, limit, lifecycleState } = {}) {
     const data = await api.post('/crm/leads/list', {
+      ...(lifecycleState ? { lifecycleState } : {}),
       ...(searchText ? { searchText } : {}),
       ...(filters ? { filters } : {}),
       ...(ranges ? { ranges } : {}),
@@ -82,28 +91,26 @@ export const leadService = {
   // (preserves city, gender, country, consultant, registerSource on page refresh)
   async findLead(id) {
     if (!id) return null;
-    try {
-      const res = await this.getAll({
-        ranges: { startDate: '2020-01-01', endDate: '2035-12-31' },
-        limit: 50,
-      });
-      const match = (res.leads || []).find((l) => l.id === id);
-      if (match) return match;
-      let cursor = res.pagination?.cursor;
-      let pages = 0;
-      while (cursor && pages < 5) {
-        pages++;
-        const nextRes = await this.getAll({
-          ranges: { startDate: '2020-01-01', endDate: '2035-12-31' },
-          cursor,
-          limit: 50,
-        });
-        const nextMatch = (nextRes.leads || []).find((l) => l.id === id);
-        if (nextMatch) return nextMatch;
-        cursor = nextRes.pagination?.cursor;
+    // Deleted leads are excluded from the default (ACTIVE) list, so look there too.
+    for (const lifecycleState of [LEAD_LIFECYCLE.ACTIVE, LEAD_LIFECYCLE.DELETED]) {
+      try {
+        let cursor;
+        let pages = 0;
+        do {
+          const res = await this.getAll({
+            ranges: { startDate: '2020-01-01', endDate: '2035-12-31' },
+            lifecycleState,
+            cursor,
+            limit: 50,
+          });
+          const match = (res.leads || []).find((l) => l.id === id);
+          if (match) return match;
+          cursor = res.pagination?.cursor;
+          pages++;
+        } while (cursor && pages <= 5);
+      } catch (e) {
+        console.warn('findLead query failed:', e);
       }
-    } catch (e) {
-      console.warn('findLead query failed:', e);
     }
     return null;
   },
@@ -130,6 +137,9 @@ export const leadService = {
       consultantId: null,
       registerSource: null,
       hasPassedEnglishTest: (data?.englishTestResults ?? []).some((t) => t.isVerified),
+      lifecycleState: data?.lifecycleState ?? LEAD_LIFECYCLE.ACTIVE,
+      deletedAt: data?.deletedAt ?? null,
+      isReadOnly: data?.isReadOnly ?? false,
       _profile: data,
       _raw: data,
     };
@@ -145,6 +155,9 @@ export const leadService = {
       englishTestResults: data?.englishTestResults ?? [],
       sharedDocuments: data?.applicationSharedDocuments?.items ?? [],
       applicationJourney: data?.applicationJourney ?? [],
+      lifecycleState: data?.lifecycleState ?? LEAD_LIFECYCLE.ACTIVE,
+      deletedAt: data?.deletedAt ?? null,
+      isReadOnly: data?.isReadOnly ?? false,
       _raw: data,
     };
   },

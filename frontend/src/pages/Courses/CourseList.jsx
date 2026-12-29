@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { SlidersHorizontal, GraduationCap, MapPin, Clock, Wallet, Award } from 'lucide-react';
+import { SlidersHorizontal, GraduationCap } from 'lucide-react';
 import {
-  Card, Button, SearchInput, Alert, Badge, AdvancedSearchModal, DraftBadge, SegmentedControl, FilterNotice,
+  Card, CourseCard, Button, SearchInput, Alert, AdvancedSearchModal, SegmentedControl, FilterNotice,
 } from '../../components';
 import { ADVANCED_SEARCH_DEFAULTS } from '../../components/AdvancedSearchModal';
 import { useAuth } from '../../context';
@@ -16,13 +16,6 @@ import { colors } from '../../theme';
 //   /courses?uniId=<uniId>                                 one university's courses
 // With no params the request is exactly what it was before drafts existed
 // (published courses only).
-
-const money = (amount, currency) => {
-  if (amount == null) return null;
-  const n = Number(amount);
-  if (Number.isNaN(n)) return String(amount);
-  return `${currency ? `${currency} ` : ''}${n.toLocaleString()}`;
-};
 
 const CourseList = () => {
   const navigate = useNavigate();
@@ -141,8 +134,7 @@ const CourseList = () => {
     return () => observer.disconnect();
   }, [pageInfo.hasNext, loadingMore, loading, loadMore]);
 
-  const openUniversity = (e, course) => {
-    e.stopPropagation();
+  const openUniversity = (course) => {
     if (!course.university?.id) return;
     // `from` lets the university page's Back link return to this search.
     navigate(`/universities/${course.university.id}`, { state: { university: course.university, from: here } });
@@ -245,115 +237,15 @@ const CourseList = () => {
           gap: '20px',
         }}>
           {courses.map((course) => (
-            <Card key={course.id} padding="0" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              {/* Carry the search row over: it has durationMonths, which the
-                  course-details endpoint does not return but the edit form
-                  needs in order to prefill. */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate(`/courses/${course.id}`, { state: { course, from: here } })}
-                onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/courses/${course.id}`, { state: { course, from: here } }); }}
-                style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', flex: 1 }}
-              >
-                {/* Cover */}
-                <div style={{ height: '150px', backgroundColor: colors.appBg, position: 'relative', overflow: 'hidden' }}>
-                  {course.imgUrl ? (
-                    <img
-                      src={course.imgUrl}
-                      alt=""
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                    />
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: colors.textMuted }}>
-                      <GraduationCap size={36} />
-                    </div>
-                  )}
-                  {!course.isPublished && (
-                    <DraftBadge style={{ position: 'absolute', top: '10px', left: '10px' }} />
-                  )}
-                  {course.intake?.name && (
-                    <span style={{
-                      position: 'absolute', top: '10px', right: '10px',
-                      backgroundColor: 'rgba(0,0,0,0.65)', color: '#fff',
-                      padding: '4px 10px', borderRadius: '9999px', fontSize: '11px', fontWeight: '600',
-                    }}>
-                      {course.intake.name}
-                    </span>
-                  )}
-                </div>
-
-                <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '16px', color: colors.textPrimary, lineHeight: 1.35 }}>
-                    {course.name}
-                  </h3>
-                  {course.programmeName && (
-                    <div style={{ fontSize: '13px', color: colors.textSecondary, marginTop: '-4px' }}>
-                      {course.programmeName}
-                    </div>
-                  )}
-
-                  {/* University - clickable, stops propagation */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    {course.university.logoUrl && (
-                      <img
-                        src={course.university.logoUrl}
-                        alt=""
-                        style={{ width: '22px', height: '22px', objectFit: 'contain', flexShrink: 0 }}
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => openUniversity(e, course)}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        padding: 0,
-                        color: colors.brandPrimary,
-                        fontWeight: '600',
-                        fontSize: '13px',
-                        fontFamily: 'inherit',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        textDecoration: 'underline',
-                      }}
-                    >
-                      {course.university.name || 'Unknown university'}
-                    </button>
-                  </div>
-
-                  {(course.university.city || course.university.country) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.textSecondary }}>
-                      <MapPin size={13} />
-                      {[course.university.city, course.university.country].filter(Boolean).join(', ')}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '12px', color: colors.textSecondary, marginTop: 'auto', paddingTop: '6px' }}>
-                    {money(course.tuitionFee, course.currency) && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <Wallet size={13} /> {money(course.tuitionFee, course.currency)}
-                      </span>
-                    )}
-                    {course.durationMonths != null && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <Clock size={13} /> {course.durationMonths} mo
-                      </span>
-                    )}
-                  </div>
-
-                  {course.hasScholarship && (
-                    <div>
-                      <Badge variant="success" size="small">
-                        <Award size={11} style={{ marginRight: '4px' }} /> Scholarship
-                      </Badge>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </Card>
+            // Carry the search row over: it has durationMonths, which the
+            // course-details endpoint does not return but the edit form needs
+            // in order to prefill.
+            <CourseCard
+              key={course.id}
+              course={course}
+              onOpen={() => navigate(`/courses/${course.id}`, { state: { course, from: here } })}
+              onOpenUniversity={() => openUniversity(course)}
+            />
           ))}
         </div>
       )}
